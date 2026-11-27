@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { ParseKeys } from "i18next";
 import { confirm, open as openFile } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
@@ -35,13 +35,19 @@ import { errorMessage } from "../../storageError";
 import { projectSyncApi } from "./api";
 import { LoadingBone } from "../LoadingScaffold";
 import { rowReceipt, statusLine, useSettingsReceipts, type RowReceipt, type StatusLine } from "./settingsReceipts";
-import { AUTO_CHECK_INTERVAL_HOURS, useInstalledVersion, type AppUpdates } from "../AppUpdater";
+import { AUTO_CHECK_INTERVAL_HOURS, RELEASES_PAGE_URL, useInstalledVersion, type AppUpdates } from "../AppUpdater";
+import FeedbackPage from "../feedback/FeedbackPage";
+import { EMPTY_FEEDBACK_DRAFT, type FeedbackDraft } from "../feedback/feedbackModel";
+import { DOCS_URL, openExternalUrl } from "./externalLink";
 import { formatRelativeTime } from "../../clock";
 
 /**
  * The app-wide Settings page: a primary-nav destination like the Storages
- * index, not a dialog. Seven groups of rows — every row one global preference
- * or one maintenance verb. UI preferences write through preferences.ts;
+ * index, not a dialog. Groups of rows — every row one global preference or
+ * one maintenance verb — ending with Resources: About Mallard (the version
+ * and the updater), the docs, Feedback, and the release notes. Feedback is a
+ * page of its own inside Settings (FeedbackPage); its draft lives here, so
+ * going back to the groups and returning keeps it. UI preferences write through preferences.ts;
  * the Performance group fronts the tuning document the Rust side keeps in
  * ~/.mallard/settings.json, and the Logs group the activity-log policy in
  * ~/.mallard/logs/_policy.json, both applied on change (this page absorbed
@@ -518,6 +524,24 @@ export default function SettingsPage({ appActions, appUpdates, onLogsChanged, on
   const [logsFromAction, setLogsFromAction] = useState(false);
   const [tuningFromAction, setTuningFromAction] = useState(false);
   const [localDataFromAction, setLocalDataFromAction] = useState(false);
+  /* Feedback is a page inside Settings. Its draft lives here: back to the
+     groups and in again keeps it, and leaving Settings drops it, along with
+     the thumbnails' blob URLs. Coming back lands on Resources, where the
+     page was opened from. */
+  const [view, setView] = useState<"settings" | "feedback">("settings");
+  const [feedbackDraft, setFeedbackDraft] = useState<FeedbackDraft>(EMPTY_FEEDBACK_DRAFT);
+  const feedbackDraftRef = useRef(feedbackDraft);
+  feedbackDraftRef.current = feedbackDraft;
+  useEffect(() => () => {
+    feedbackDraftRef.current.images.forEach((image) => URL.revokeObjectURL(image.url));
+  }, []);
+  const resourcesRef = useRef<HTMLElement>(null);
+  const [backFromFeedback, setBackFromFeedback] = useState(false);
+  useEffect(() => {
+    if (view !== "settings" || !backFromFeedback) return;
+    resourcesRef.current?.scrollIntoView({ block: "center" });
+    setBackFromFeedback(false);
+  }, [view, backFromFeedback]);
 
   /* Retryable because null stats render plausible defaults — 30 days and
      100 MB. A failed fetch must not leave those values without a retry. The
@@ -906,6 +930,19 @@ export default function SettingsPage({ appActions, appUpdates, onLogsChanged, on
       ? { timing: "blocking" }
       : { timing: "progress" };
 
+  if (view === "feedback") {
+    return (
+      <FeedbackPage
+        appActions={appActions}
+        draft={feedbackDraft}
+        onDraft={setFeedbackDraft}
+        onBack={() => { setView("settings"); setBackFromFeedback(true); }}
+        onDone={onDone}
+        doneTarget={doneTarget}
+      />
+    );
+  }
+
   return (
     <>
       <SyncPathBar
@@ -1036,33 +1073,6 @@ export default function SettingsPage({ appActions, appUpdates, onLogsChanged, on
                 )}
               >
                 {t("privacy.updatesHint", { hours: AUTO_CHECK_INTERVAL_HOURS })}
-              </SettingsRow>
-              <SettingsRow
-                label={t("version.label")}
-                control={appUpdates.readyVersion ? (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={appUpdates.operationRunning || appUpdates.restarting}
-                    onClick={appUpdates.restart}
-                    title={appUpdates.operationRunning ? t("version.busy") : undefined}
-                  >
-                    <Icon name="refresh" size={14} />
-                    {appUpdates.restarting ? t("version.restarting") : t("version.restart")}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={!updatesSupported || appUpdates.checking}
-                    onClick={appUpdates.checkNow}
-                    title={updatesSupported ? t("version.checkTitle") : t("version.desktopOnly")}
-                  >
-                    {appUpdates.checking ? t("version.checking") : t("version.check")}
-                  </button>
-                )}
-              >
-                {appVersionLine(appVersion, appUpdates)}
               </SettingsRow>
             </div>
             {tuningSection === "privacy" && <NoticeZone items={tuningNotices} subject={t("tuning.subject")} {...tuningTiming} />}
@@ -1464,6 +1474,71 @@ export default function SettingsPage({ appActions, appUpdates, onLogsChanged, on
               subject={t("reset.subject")}
               {...localDataTiming}
             />
+          </section>
+
+          <section className="sync-settings-group" aria-labelledby="settings-resources" ref={resourcesRef}>
+            <h2 className="settings-section-title" id="settings-resources">
+              <SettingsSectionIcon name="resources" /> {t("sections.resources")}
+            </h2>
+            <div className="sync-settings-card">
+              <SettingsRow
+                label={t("version.label")}
+                control={appUpdates.readyVersion ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={appUpdates.operationRunning || appUpdates.restarting}
+                    onClick={appUpdates.restart}
+                    title={appUpdates.operationRunning ? t("version.busy") : undefined}
+                  >
+                    <Icon name="refresh" size={14} />
+                    {appUpdates.restarting ? t("version.restarting") : t("version.restart")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!updatesSupported || appUpdates.checking}
+                    onClick={appUpdates.checkNow}
+                    title={updatesSupported ? t("version.checkTitle") : t("version.desktopOnly")}
+                  >
+                    {appUpdates.checking ? t("version.checking") : t("version.check")}
+                  </button>
+                )}
+              >
+                {appVersionLine(appVersion, appUpdates)}
+              </SettingsRow>
+              <SettingsRow
+                label={t("resources.docs")}
+                control={(
+                  <button type="button" className="btn" onClick={() => void openExternalUrl(DOCS_URL)} title={t("resources.docsTitle")}>
+                    <Icon name="external-link" size={13} /> {t("resources.docsOpen")}
+                  </button>
+                )}
+              >
+                {t("resources.docsHint")}
+              </SettingsRow>
+              <SettingsRow
+                label={t("resources.feedback")}
+                control={(
+                  <button type="button" className="btn" onClick={() => setView("feedback")}>
+                    <Icon name="message" size={13} /> {t("resources.write")}
+                  </button>
+                )}
+              >
+                {t("resources.feedbackHint")}
+              </SettingsRow>
+              <SettingsRow
+                label={t("resources.releaseNotes")}
+                control={(
+                  <button type="button" className="btn" onClick={() => void openExternalUrl(RELEASES_PAGE_URL)} title={t("resources.releaseTitle")}>
+                    <Icon name="external-link" size={13} /> {t("resources.releaseOpen")}
+                  </button>
+                )}
+              >
+                {t("resources.releaseNotesHint")}
+              </SettingsRow>
+            </div>
           </section>
 
         </section>

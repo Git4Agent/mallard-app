@@ -4,6 +4,17 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import SettingsPage, { cliHint, cliPlaceholder, cliSourceLabel, languageOptions } from "../../src/components/project-sync/SettingsPage";
 import SyncPathBar from "../../src/components/sync-review/SyncPathBar";
+import FeedbackPage from "../../src/components/feedback/FeedbackPage";
+import {
+  admitImages,
+  EMPTY_FEEDBACK_DRAFT,
+  encodeFeedback,
+  feedbackFailureCode,
+  feedbackForm,
+  MAX_FEEDBACK_IMAGE_BYTES,
+  osName,
+  processorKey,
+} from "../../src/components/feedback/feedbackModel";
 import type { AppUpdates } from "../../src/components/AppUpdater";
 import { i18n, OFFERED_LANGUAGES } from "../../src/i18n";
 import { en } from "../../src/i18n/en";
@@ -65,10 +76,11 @@ test("the Settings page is a path-bar screen of grouped preference rows", () => 
   assert.match(html, />Settings<\/span>/);
   assert.match(html, /aria-label="App actions"/);
 
-  // Seven groups, in reading order, each heading on the shared chrome class.
+  // The groups, in reading order, each heading on the shared chrome class;
+  // Resources comes last.
   const headings = [...html.matchAll(/class="settings-section-title"[^>]*>.*?<\/svg>([^<]+)</g)]
     .map((match) => match[1].trim());
-  assert.deepEqual(headings, ["Appearance", "Privacy", "Sync", "Agent CLIs", "Performance", "Logs", "Display", "Local data"]);
+  assert.deepEqual(headings, ["Appearance", "Privacy", "Sync", "Agent CLIs", "Performance", "Logs", "Display", "Local data", "Resources"]);
 
   // Theme: a radiogroup of the three choices; absence of a stored key means
   // System, so it is the checked one under the test's bare environment.
@@ -82,8 +94,21 @@ test("the Settings page is a path-bar screen of grouped preference rows", () => 
   const switches = html.match(/role="switch"[^>]*class="sync-settings-switch"[^>]*checked=""/g) ?? [];
   assert.equal(switches.length, 2);
   assert.match(html, /<input[^>]*role="switch"[^>]*disabled=""[^>]*aria-label="Automatic updates"[^>]*checked=""/);
-  // The manual check sits beside its switch and is inert outside the desktop app.
-  assert.match(html, /<button[^>]*disabled=""[^>]*>Check for updates<\/button>/);
+  // The version and its manual check live in Resources › About Mallard, not
+  // beside the switch in Privacy, and the check is inert outside the desktop app.
+  const privacy = html.slice(html.indexOf('aria-labelledby="settings-privacy"'), html.indexOf('aria-labelledby="settings-sync"'));
+  const resources = html.slice(html.indexOf('aria-labelledby="settings-resources"'));
+  assert.doesNotMatch(privacy, /Check for updates|About Mallard/);
+  assert.match(resources, /<strong>About Mallard<\/strong><p>Mallard\.<\/p>/);
+  assert.match(resources, /<button[^>]*disabled=""[^>]*>Check for updates<\/button>/);
+  // The docs and the release notes open in the browser; Feedback opens its page.
+  assert.deepEqual(
+    [...resources.matchAll(/<strong>([^<]+)<\/strong>/g)].map((match) => match[1]),
+    ["About Mallard", "Documentation", "Feedback", "Release notes"],
+  );
+  assert.match(resources, /title="Open mallard-ai\.com\/docs in your browser"[^>]*>.*?Open docs<\/button>/);
+  assert.match(resources, />.*?Write feedback<\/button>/);
+  assert.match(resources, /title="Open Mallard’s releases on GitHub"[^>]*>.*?View releases<\/button>/);
   for (const provider of ["Codex", "Claude"]) {
     assert.match(html, new RegExp(`<input[^>]*role="switch"[^>]*disabled=""[^>]*aria-label="Push ${provider} subagents"\\/>`));
   }
@@ -413,7 +438,7 @@ function latinLeft(html: string, kept: readonly string[]): string[] {
 
 /* Product and system names, units, paths, the done target the test hands in,
    and English as the Language row names it — in its own language. */
-const KEPT_LATIN = ["~/.mallard/logs", "~/.mallard", "--version", "mallard-app", "Mallard", "GitHub", "Codex", "Claude", "CLI", "PATH", "Shell", "macOS", "Windows", "CPU", "Version", "MB", "KB", "GB", "English"];
+const KEPT_LATIN = ["mallard-ai.com/docs", "~/.mallard/logs", "~/.mallard", "--version", "mallard-app", "Mallard", "GitHub", "Codex", "Claude", "CLI", "PATH", "Shell", "macOS", "Windows", "CPU", "Version", "MB", "KB", "GB", "English"];
 
 test("the Settings page in Chinese: every row, the path bar and the switches, nothing left in English", () => {
   const html = inChinese(() => renderPage([{
@@ -429,7 +454,7 @@ test("the Settings page in Chinese: every row, the path bar and the switches, no
   assert.match(html, /<span data-tauri-drag-region="true">更改自动保存<\/span>/);
 
   const headings = [...html.matchAll(/class="settings-section-title"[^>]*>.*?<\/svg>([^<]+)</g)].map((match) => match[1].trim());
-  assert.deepEqual(headings, ["外观", "隐私", "同步", "代理 CLI", "性能", "日志", "显示", "本地数据"]);
+  assert.deepEqual(headings, ["外观", "隐私", "同步", "代理 CLI", "性能", "日志", "显示", "本地数据", "资源"]);
 
   // Appearance: the theme's three choices, System first and checked.
   assert.match(html, /role="radiogroup" aria-label="主题"/);
@@ -455,6 +480,11 @@ test("the Settings page in Chinese: every row, the path bar and the switches, no
   assert.match(html, /日志保存在本机的 <code>~\/\.mallard\/logs<\/code> 中。/);
   assert.match(html, /永久删除 <code>~\/\.mallard<\/code>（同步元数据、日志、下载备份和偏好设置）并重启。/);
   assert.match(html, /class="btn btn-ghost danger"[^>]*>重置 Mallard</);
+
+  // Resources: About Mallard, the docs, Feedback, and the release notes.
+  assert.match(html, /<strong>关于 Mallard<\/strong>/);
+  assert.match(html, />.*?写反馈<\/button>/);
+  assert.match(html, /在 GitHub 上查看 Mallard 每次发布的更新内容。/);
 
   assert.deepEqual(latinLeft(html, KEPT_LATIN), []);
 
@@ -541,3 +571,111 @@ test("the path bar in Chinese: its menus, the switcher's filter and the banner's
   assert.match(html, /Unavailable for Attic R2\./);
   assert.match(html, /aria-label="关闭：警告。Unavailable for Attic R2\."/);
 });
+
+/* ── Settings › Feedback ───────────────────────── */
+
+const png = (name: string, bytes = 16) => new File([new Uint8Array(bytes)], name, { type: "image/png" });
+
+test("a feedback draft takes three images at most, PNG, JPEG, WebP or GIF, 10 MB each, and names what it refuses", () => {
+  const two = admitImages(0, [png("a.png"), png("b.png")]);
+  assert.equal(two.accepted.length, 2);
+  assert.equal(two.refusal, null);
+
+  // A fourth image stops the rest.
+  const fourth = admitImages(2, [png("c.png"), png("d.png")]);
+  assert.deepEqual(fourth.accepted.map((file) => file.name), ["c.png"]);
+  assert.deepEqual(fourth.refusal, { reason: "too_many" });
+
+  // A wrong type and an oversized file are skipped and named; the rest come in.
+  const mixed = admitImages(0, [
+    new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }),
+    new File([new Uint8Array(MAX_FEEDBACK_IMAGE_BYTES + 1)], "huge.jpg", { type: "image/jpeg" }),
+    new File([new Uint8Array(8)], "ok.webp", { type: "image/webp" }),
+  ]);
+  assert.deepEqual(mixed.accepted.map((file) => file.name), ["ok.webp"]);
+  assert.deepEqual(mixed.refusal, { reason: "wrong_type", name: "logo.svg" });
+});
+
+test("the feedback body is the browser's own multipart: kind, body, locale, then image-N, never a file's own name", async () => {
+  const form = feedbackForm("bug", "Pull stops.", "zh-CN", [png("Screenshot 2026-11-26 at 10.12.png"), new File(["x"], "photo.jpeg", { type: "image/jpeg" })]);
+  assert.deepEqual([...form.keys()], ["kind", "body", "locale", "image", "image"]);
+  assert.deepEqual((form.getAll("image") as File[]).map((file) => file.name), ["image-1.png", "image-2.jpg"]);
+
+  const { body, contentType } = await encodeFeedback(form);
+  assert.match(contentType, /^multipart\/form-data; boundary=/);
+  const text = new TextDecoder().decode(body);
+  assert.match(text, /name="kind"\r\n\r\nbug\r\n/);
+  assert.match(text, /name="locale"\r\n\r\nzh-CN\r\n/);
+  assert.match(text, /filename="image-1\.png"/);
+  assert.doesNotMatch(text, /Screenshot|photo\.jpeg/);
+});
+
+test("send_feedback's refusals map to the page's codes, anything else to a plain failure", () => {
+  assert.equal(feedbackFailureCode({ code: "feedback_limit_reached" }), "feedback_limit_reached");
+  assert.equal(feedbackFailureCode({ code: "feedback_sign_in_expired" }), "feedback_sign_in_expired");
+  assert.equal(feedbackFailureCode({ code: "something_new" }), "feedback_failed");
+  assert.equal(feedbackFailureCode(new Error("bridge down")), "feedback_failed");
+  assert.equal(feedbackFailureCode(null), "feedback_failed");
+});
+
+test("the client line names the processor the way its platform does", () => {
+  assert.equal(processorKey({ os: "macos", arch: "aarch64" }), "appleSilicon");
+  assert.equal(processorKey({ os: "macos", arch: "x86_64" }), "intel");
+  assert.equal(processorKey({ os: "windows", arch: "x86_64" }), "x64");
+  assert.equal(processorKey({ os: "windows", arch: "aarch64" }), "arm64");
+  assert.equal(osName("macos"), "macOS");
+});
+
+function renderFeedbackPage(draft = EMPTY_FEEDBACK_DRAFT, actions = appActions): string {
+  return renderToStaticMarkup(
+    <FeedbackPage
+      appActions={actions}
+      draft={draft}
+      onDraft={() => undefined}
+      onBack={() => undefined}
+      onDone={() => undefined}
+      doneTarget="mallard-app"
+    />,
+  );
+}
+
+test("Settings › Feedback: the bar leads back to Settings, Idea or Bug, the message, images, and Send", () => {
+  const html = renderFeedbackPage();
+  // The bar: Settings, then Feedback; Done still leaves Settings.
+  assert.match(html, /aria-label="Settings path"/);
+  assert.match(html, />Feedback<\/span>/);
+  assert.match(html, /class="sync-path-sync" title="Close Settings — back to mallard-app">Done<\/button>/);
+  // Just the heading: no lead line, and the type switch has no visible label.
+  assert.match(html, /<header class="feedback-head"><h1 class="settings-section-title" id="feedback-title">New feedback<\/h1><\/header>/);
+  assert.match(html, /role="radiogroup" aria-label="Type"/);
+  assert.match(html, /role="radio" aria-checked="true" class="active">.*?Idea<\/button>/);
+  assert.match(html, /placeholder="Tell us your idea. What would it let you do\?"/);
+  // Send waits for a message; images go through the system picker.
+  assert.match(html, /<button type="button" class="btn btn-primary feedback-send" disabled=""/);
+  assert.match(html, /<input type="file" accept="image\/png,image\/jpeg,image\/webp,image\/gif" multiple="" hidden=""/);
+  assert.match(html, /Up to 3 images, 10 MB each\./);
+  // Send as and the client line wait for the context, which a static render never loads.
+  assert.doesNotMatch(html, /Send as|Sent with/);
+
+  // A Bug draft with text: its own placeholder, Send ready.
+  const bug = renderFeedbackPage({ kind: "bug", text: "Pull stops.", images: [] });
+  assert.match(bug, /placeholder="What happened, and what did you expect\?"/);
+  assert.match(bug, /<button type="button" class="btn btn-primary feedback-send" title="[^"]*">/);
+  assert.doesNotMatch(bug, /feedback-send" disabled/);
+});
+
+test("Settings › Feedback in Chinese: nothing left in English", () => {
+  const html = inChinese(() => renderFeedbackPage(EMPTY_FEEDBACK_DRAFT, [{
+    label: "Mallard",
+    items: [{ id: "reload", label: "重新载入应用数据", icon: "computer" as const, onSelect: () => undefined }],
+  }]));
+  assert.match(html, />反馈<\/span>/);
+  assert.match(html, /<h1 class="settings-section-title" id="feedback-title">新反馈<\/h1>/);
+  assert.match(html, /aria-label="类型"/);
+  assert.match(html, />.*?建议<\/button>/);
+  assert.match(html, />.*?问题<\/button>/);
+  assert.match(html, /placeholder="说说你的想法：它能帮你做到什么？"/);
+  assert.match(html, /最多 3 张图片，每张不超过 10 MB。/);
+  assert.deepEqual(latinLeft(html, ["Ctrl+Enter", ...KEPT_LATIN]), []);
+});
+

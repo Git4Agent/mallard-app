@@ -15,6 +15,8 @@ mod app_settings;
 #[cfg_attr(test, allow(dead_code))]
 mod app_update;
 #[cfg_attr(test, allow(dead_code))]
+mod feedback;
+#[cfg_attr(test, allow(dead_code))]
 mod project_sync;
 #[cfg_attr(test, allow(dead_code))]
 mod storage_catalog;
@@ -150,6 +152,8 @@ pub fn run() {
             project_sync::provider_cli::refresh_cli_detection,
             app_update::prepare_app_update,
             app_update::restart_to_update,
+            feedback::get_feedback_context,
+            feedback::send_feedback,
             project_sync::commands::get_project_sync_config,
             project_sync::commands::list_storage_providers,
             project_sync::commands::rename_storage,

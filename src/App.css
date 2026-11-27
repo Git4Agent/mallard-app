@@ -5699,6 +5699,172 @@ span.sync-path-crumb {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+/* ── Settings › Feedback ───────────────────────── */
+
+.feedback-head { margin: 4px 0 18px; }
+.feedback-head h1 { margin: 0; font-size: 22px; }
+
+.feedback-type { margin-bottom: 16px; }
+
+.feedback-type > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 16px;
+}
+
+/* The composer is one card: the message, the images, then its tools. It
+   draws one focus ring, on the card, while the message has the focus: the
+   field's own ring would sit inside the card against the images. The image
+   and Send buttons keep their own rings, as every button does. */
+.feedback-composer {
+  display: flex;
+  flex-direction: column;
+  border: var(--box-border);
+  border-radius: var(--retro-panel-radius);
+  box-shadow: var(--shadow-card);
+  background: var(--surface-card);
+}
+
+.feedback-composer:has(textarea:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.feedback-composer.sending { opacity: 0.75; }
+
+.sync-app .feedback-composer textarea {
+  min-height: 170px;
+  max-height: 360px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--retro-panel-radius) var(--retro-panel-radius) 0 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-0);
+  font-family: var(--font-sans);
+  font-size: var(--type-sm);
+  line-height: var(--leading-snug);
+  resize: vertical;
+  outline: none;
+}
+
+.sync-app .feedback-composer textarea:focus-visible { outline: none; }
+.sync-app .feedback-composer textarea::placeholder { color: var(--text-2); }
+
+.feedback-thumbs {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 16px 12px;
+  list-style: none;
+}
+
+.feedback-thumbs li {
+  position: relative;
+  width: 96px;
+  height: 68px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+}
+
+.feedback-thumbs img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.feedback-thumb-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 14, 6, 0.7);
+  color: #fff;
+  cursor: pointer;
+}
+
+.feedback-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.feedback-tool {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.feedback-tool:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-0); }
+.feedback-tool:disabled { opacity: var(--button-disabled-opacity); cursor: not-allowed; }
+
+.feedback-count {
+  color: var(--text-2);
+  font-size: var(--type-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.feedback-send { margin-left: auto; min-height: 32px; }
+
+.feedback-hint,
+.feedback-client,
+.feedback-refusal {
+  margin: 8px 2px 0;
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: var(--type-xs);
+  line-height: var(--leading-snug);
+}
+
+.feedback-refusal { color: var(--danger-text); }
+
+.feedback-from {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.feedback-label {
+  color: var(--text-2);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.feedback-from .sync-settings-toggle { gap: 10px; }
+
+.feedback-from-who {
+  color: var(--text-0);
+  font-size: var(--type-sm);
+  font-weight: var(--weight-medium);
+}
+
+.feedback-page .notice { margin-top: 16px; }
 /* ── Reference-style settings footer ───────────── */
 
 @media (max-width: 1040px) {

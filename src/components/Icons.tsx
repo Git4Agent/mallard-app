@@ -4,6 +4,7 @@ import {
   IconAlertTriangle,
   IconBan,
   IconBrandOpenai,
+  IconBug,
   IconBulb,
   IconCheck,
   IconChevronDown,
@@ -47,10 +48,12 @@ import {
   IconLock,
   IconMessage,
   IconMoon,
+  IconPhotoPlus,
   IconPlug,
   IconPlus,
   IconRefresh,
   IconSearch,
+  IconSend,
   IconSquareRoundedX,
   IconStar,
   IconStarFilled,
@@ -71,6 +74,7 @@ export type IconName =
   | "activity"
   | "alert-triangle"
   | "ban"
+  | "bug"
   | "catalog"
   | "catalog-pet-v1"
   | "catalog-pet-v2"
@@ -118,9 +122,11 @@ export type IconName =
   | "more"
   | "octagon-x"
   | "openai"
+  | "photo-plus"
   | "plus"
   | "range"
   | "refresh"
+  | "send"
   | "settings"
   | "sidebar-collapse"
   | "sidebar-expand"
@@ -188,6 +194,7 @@ const LIBRARY_ICONS: Record<LibraryIconName, TablerIcon> = {
   activity: IconActivityHeartbeat,
   "alert-triangle": IconAlertTriangle,
   ban: IconBan,
+  bug: IconBug,
   catalog: IconLayoutGrid,
   "catalog-plugin": IconPlug,
   check: IconCheck,
@@ -232,9 +239,11 @@ const LIBRARY_ICONS: Record<LibraryIconName, TablerIcon> = {
   more: IconDots,
   "octagon-x": IconSquareRoundedX,
   openai: IconBrandOpenai,
+  "photo-plus": IconPhotoPlus,
   plus: IconPlus,
   range: IconAdjustmentsHorizontal,
   refresh: IconRefresh,
+  send: IconSend,
   settings: IconAdjustmentsHorizontal,
   "sidebar-collapse": IconLayoutSidebarLeftCollapse,
   "sidebar-expand": IconLayoutSidebarLeftExpand,

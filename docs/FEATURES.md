@@ -161,8 +161,10 @@ where **Test** runs its `--version`. Mallard
 downloads newer releases in the
 background; **Update** in the sidebar's version mark restarts into one, and
 quitting installs it for the next launch. **Automatic updates** can be
-turned off under Settings › Privacy, where **Check for updates** always
-works.
+turned off under Settings › Privacy; **Check for updates**, under Settings ›
+Resources › About Mallard, always works. Resources also opens the docs and
+the release notes, and **Write feedback** sends an idea or a bug report,
+with up to three screenshots, to the Mallard team.
 
 You will also need Git and a local Codex profile. The default profile is
 normally stored at `~/.codex`.

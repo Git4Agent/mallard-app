@@ -405,6 +405,26 @@ pub struct StubState {
     /// (repository id, commit id) → the body of `PUT …/listings/{commit_id}`:
     /// what the desktop read from an installed plugin's own manifest.
     pub plugin_listings: BTreeMap<(String, String), Value>,
+    /// The tickets `POST /v1/feedback` accepted, oldest first.
+    pub feedback: Vec<StubFeedback>,
+    /// Messages one sender may send in the stub's one day; `None` is the
+    /// Worker's 10.
+    pub feedback_daily_limit: Option<usize>,
+}
+
+/// One ticket as `POST /v1/feedback` stored it.
+#[derive(Clone, Debug)]
+pub struct StubFeedback {
+    pub ticket_id: String,
+    pub reply_key: String,
+    pub kind: String,
+    pub body: String,
+    pub locale: String,
+    pub client: String,
+    /// The account's login when the request carried a session.
+    pub login: Option<String>,
+    /// Each image's file name, sniffed media type, and size.
+    pub images: Vec<(String, String, usize)>,
 }
 
 impl StubState {
@@ -878,6 +898,7 @@ fn error(code: &str, detail: &str) -> Reply {
         "manifest_invalid" | "object_integrity_failed" | "key_invalid" | "object_invalid" => 422,
         "repository_removed" => 410,
         "object_too_large" | "quota_exceeded" => 413,
+        "feedback_limit_reached" => 429,
         "temporarily_unavailable" => 503,
         _ => 409,
     };
@@ -885,6 +906,205 @@ fn error(code: &str, detail: &str) -> Reply {
         StatusCode::from_u16(status).unwrap(),
         json!({"error": code, "detail": detail, "request_id": "stub-request"}),
     )
+}
+
+const MAX_FEEDBACK_REQUEST_BYTES: usize = 31 * 1024 * 1024;
+const MAX_FEEDBACK_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+const MAX_FEEDBACK_CHARS: usize = 10_000;
+const FEEDBACK_DAILY_MESSAGES: usize = 10;
+
+/// `POST /v1/feedback` as the Worker answers it: anyone may send, a session
+/// names the account and a bad one is refused, the parts and their sizes
+/// are checked, an image's type comes from its bytes, and one sender's day
+/// has a limit.
+fn feedback(
+    state: &mut StubState,
+    bearer: Option<&str>,
+    content_type: Option<&str>,
+    client: Option<&str>,
+    body: &[u8],
+) -> Reply {
+    let login = match bearer {
+        None => None,
+        Some(token) => match state.tokens.get(token).cloned() {
+            Some(user_id) => Some(state.users[&user_id].login.clone()),
+            None => return error("authentication_required", "Sign in again."),
+        },
+    };
+    if body.len() > MAX_FEEDBACK_REQUEST_BYTES {
+        return error("object_too_large", "Feedback is limited to 31 MiB.");
+    }
+    let Some(client) = client.filter(|line| valid_client_line(line)) else {
+        return error("invalid_request", "X-Mallard-Client");
+    };
+    let Some(parts) = content_type
+        .and_then(multipart_boundary)
+        .and_then(|boundary| multipart_parts(body, boundary))
+    else {
+        return error("invalid_request", "A multipart/form-data body is required.");
+    };
+    let (mut kind, mut text, mut locale, mut images) = (None, None, None, Vec::new());
+    for part in parts {
+        let value = || std::str::from_utf8(part.data).ok().map(str::to_owned);
+        match (part.name.as_str(), part.filename) {
+            ("kind", None) => kind = value(),
+            ("body", None) => text = value(),
+            ("locale", None) => locale = value(),
+            ("image", Some(name)) => images.push((name, part.data)),
+            _ => return error("invalid_request", "Unexpected part."),
+        }
+    }
+    let Some(kind) = kind.filter(|kind| kind == "idea" || kind == "bug") else {
+        return error("invalid_request", "kind");
+    };
+    let Some(text) = text
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty() && text.chars().count() <= MAX_FEEDBACK_CHARS)
+    else {
+        return error("invalid_request", "body");
+    };
+    let Some(locale) = locale.filter(|locale| locale == "en" || locale == "zh-CN") else {
+        return error("invalid_request", "locale");
+    };
+    if images.len() > 3 {
+        return error("invalid_request", "At most 3 images.");
+    }
+    let mut stored = Vec::new();
+    for (name, data) in images {
+        if data.is_empty() || data.len() > MAX_FEEDBACK_IMAGE_BYTES {
+            return error("object_too_large", "Images are limited to 10 MiB.");
+        }
+        let Some(media_type) = image_type(data) else {
+            return error("invalid_request", "Images must be PNG, JPEG, WebP, or GIF.");
+        };
+        stored.push((name, media_type.to_owned(), data.len()));
+    }
+    let sent = state
+        .feedback
+        .iter()
+        .filter(|ticket| ticket.login == login)
+        .count();
+    let limit = state
+        .feedback_daily_limit
+        .unwrap_or(FEEDBACK_DAILY_MESSAGES);
+    if sent >= limit {
+        return error("feedback_limit_reached", "Try again tomorrow.");
+    }
+    let ticket_id = state.id("fbt");
+    let reply_key = format!("fbk_{:043x}", state.next);
+    state.feedback.push(StubFeedback {
+        ticket_id: ticket_id.clone(),
+        reply_key: reply_key.clone(),
+        kind,
+        body: text,
+        locale,
+        client: client.to_owned(),
+        login,
+        images: stored,
+    });
+    json(
+        StatusCode::CREATED,
+        json!({"ticket_id": ticket_id, "reply_key": reply_key, "created_at": now()}),
+    )
+}
+
+/// `Mallard/<version> (<os>; <arch>)`, nothing else.
+fn valid_client_line(line: &str) -> bool {
+    let Some((version, platform)) = line
+        .strip_prefix("Mallard/")
+        .and_then(|rest| rest.split_once(" ("))
+    else {
+        return false;
+    };
+    let Some((os, arch)) = platform
+        .strip_suffix(')')
+        .and_then(|platform| platform.split_once("; "))
+    else {
+        return false;
+    };
+    !version.is_empty()
+        && version.len() <= 32
+        && version
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b".-+".contains(&byte))
+        && matches!(os, "macos" | "windows" | "linux")
+        && matches!(arch, "aarch64" | "x86_64")
+}
+
+/// An image's type from its first bytes, never from what the form declared.
+fn image_type(data: &[u8]) -> Option<&'static str> {
+    if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if data.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if data.len() >= 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else {
+        None
+    }
+}
+
+struct FormPart<'a> {
+    name: String,
+    filename: Option<String>,
+    data: &'a [u8],
+}
+
+fn multipart_boundary(content_type: &str) -> Option<&str> {
+    content_type
+        .strip_prefix("multipart/form-data")?
+        .split(';')
+        .map(str::trim)
+        .find_map(|parameter| parameter.strip_prefix("boundary="))
+        .map(|boundary| boundary.trim_matches('"'))
+        .filter(|boundary| !boundary.is_empty() && boundary.len() <= 200)
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+/// The parts of a `multipart/form-data` body, as browsers encode one.
+fn multipart_parts<'a>(body: &'a [u8], boundary: &str) -> Option<Vec<FormPart<'a>>> {
+    let delimiter = format!("--{boundary}");
+    let separator = format!("\r\n{delimiter}");
+    let mut parts = Vec::new();
+    let mut rest = body.strip_prefix(delimiter.as_bytes())?;
+    loop {
+        if rest.starts_with(b"--") {
+            return Some(parts);
+        }
+        rest = rest.strip_prefix(b"\r\n")?;
+        let header_end = find(rest, b"\r\n\r\n")?;
+        let headers = std::str::from_utf8(&rest[..header_end]).ok()?;
+        let content = &rest[header_end + 4..];
+        let end = find(content, separator.as_bytes())?;
+        let disposition = headers.split("\r\n").find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("content-disposition")
+                .then(|| value.trim())
+        })?;
+        parts.push(FormPart {
+            name: disposition_parameter(disposition, "name")?,
+            filename: disposition_parameter(disposition, "filename"),
+            data: &content[..end],
+        });
+        rest = &content[end + separator.len()..];
+    }
+}
+
+fn disposition_parameter(disposition: &str, key: &str) -> Option<String> {
+    let prefix = format!("{key}=\"");
+    disposition
+        .split(';')
+        .map(str::trim)
+        .find_map(|parameter| parameter.strip_prefix(prefix.as_str())?.strip_suffix('"'))
+        .map(str::to_owned)
 }
 
 fn no_content() -> Reply {
@@ -1149,6 +1369,16 @@ async fn handle(
         .get("x-mallard-repository-revision")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok());
+    let content_type = request
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let client_line = request
+        .headers()
+        .get("x-mallard-client")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
     let body = match request.into_body().collect().await {
         Ok(collected) => collected.to_bytes(),
         Err(_) => return Ok(error("invalid_request", "incomplete body").0),
@@ -1199,6 +1429,17 @@ async fn handle(
         query: uri.query().map(pct_decode),
         idempotency_key: idempotency.clone(),
     });
+    // Feedback takes anyone; every other route below needs a session.
+    if method == Method::POST && path == "/v1/feedback" {
+        let Reply(response) = feedback(
+            &mut guard,
+            bearer.as_deref(),
+            content_type.as_deref(),
+            client_line.as_deref(),
+            &body,
+        );
+        return Ok(response);
+    }
     let Reply(response) = route(
         &mut guard,
         &endpoint,

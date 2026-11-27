@@ -26,6 +26,8 @@ import type {
   AppLinkArrival,
   AppSettings,
   AppUpdateStatus,
+  FeedbackContext,
+  FeedbackSent,
   ActivityLogCleanupResult,
   ActivityLogPage,
   ActivityLogPolicy,
@@ -237,6 +239,21 @@ export const projectSyncApi = {
 
   restartToUpdate: () =>
     invoke<void>("restart_to_update"),
+
+  getFeedbackContext: () =>
+    invoke<FeedbackContext>("get_feedback_context"),
+
+  /** The page's multipart body as raw bytes, with its boundary in the
+   *  content type; `accountStorageId` names the Mallard Cloud storage whose
+   *  sign-in Send as attaches, or null to send anonymously. Rejects with a
+   *  `FeedbackFailure`. */
+  sendFeedback: (body: Uint8Array, contentType: string, accountStorageId: string | null) =>
+    invoke<FeedbackSent>("send_feedback", body, {
+      headers: {
+        "Content-Type": contentType,
+        ...(accountStorageId ? { "Mallard-Feedback-Account": accountStorageId } : {}),
+      },
+    }),
 
   listAgentProviders: () =>
     invoke<ProviderDescriptor[]>("list_agent_providers"),

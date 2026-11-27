@@ -6,6 +6,10 @@ import { openUrl } from "@tauri-apps/plugin-opener";
  * Both state the same rule — a sha links only where a remote can resolve it.
  */
 
+/** Mallard's documentation, from Settings › Resources. One address for both
+ *  languages: the site follows the visitor's own language choice. */
+export const DOCS_URL = "https://mallard-ai.com/docs";
+
 /** The commit's page on the project's GitHub remote, or null when none is configured. */
 export function githubCommitUrl(repositoryUrl: string | null | undefined, sha: string): string | null {
   if (!repositoryUrl) return null;

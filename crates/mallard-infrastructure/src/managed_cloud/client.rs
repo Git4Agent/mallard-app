@@ -28,7 +28,7 @@ const ERROR_BODY_LIMIT: u64 = 64 * 1024;
 /// The service's fixed error codes (`STORE_API.md` section 7 and the
 /// architecture's section 7.1). Nothing outside this list is retained from
 /// an error body.
-pub const SERVICE_ERROR_CODES: [&str; 27] = [
+pub const SERVICE_ERROR_CODES: [&str; 28] = [
     "authentication_required",
     "forbidden",
     "not_found",
@@ -56,6 +56,7 @@ pub const SERVICE_ERROR_CODES: [&str; 27] = [
     "storage_managed_account_exists",
     "repository_name_taken",
     "temporarily_unavailable",
+    "feedback_limit_reached",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -323,6 +324,16 @@ pub struct Me {
 pub struct DesktopStart {
     pub state: String,
     pub authorize_url: String,
+}
+
+/// A feedback ticket the service accepted. The reply key is the ticket's
+/// only credential: it reads the ticket's replies later, so it stays on this
+/// machine, in the receipt, and never reaches a log or a DTO.
+#[derive(Debug, Deserialize)]
+pub struct FeedbackCreated {
+    pub ticket_id: String,
+    pub reply_key: SecretValue,
+    pub created_at: i64,
 }
 
 #[derive(Deserialize)]
@@ -1158,6 +1169,27 @@ impl ManagedCloudClient {
             .json(&serde_json::json!({"state": state, "grant": grant, "code_verifier": code_verifier}));
         let wire: DesktopExchangeWire = self.json(route, false, request).await?;
         Ok(wire.into())
+    }
+
+    /// One feedback ticket: the page's multipart body as it is, with the
+    /// client line beside it. Anonymous unless the client carries a token.
+    /// One request and no retry: a lost answer leaves the outcome unknown,
+    /// and the page offers Retry.
+    pub async fn submit_feedback(
+        &self,
+        body: Bytes,
+        content_type: &str,
+        client: &str,
+    ) -> Result<FeedbackCreated> {
+        let route = "v1/feedback";
+        let content_type = HeaderValue::from_str(content_type).map_err(|_| Error::local(route))?;
+        let client = HeaderValue::from_str(client).map_err(|_| Error::local(route))?;
+        let request = self
+            .request(Method::POST, route, "/v1/feedback")?
+            .header("Content-Type", content_type)
+            .header("X-Mallard-Client", client)
+            .body(body);
+        self.json(route, false, request).await
     }
 
     pub async fn me(&self) -> Result<Me> {

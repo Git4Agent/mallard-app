@@ -20,6 +20,12 @@ const paths = {
     "M2 11l3-7h10l3 7v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-5Zm0 0h16",
     "M14 14h1",
   ],
+  /* A lifebuoy: where to turn for help, the docs, and what changed. */
+  resources: [
+    "M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z",
+    "M13.5 10a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z",
+    "M12.5 7.5l3.2-3.2M7.5 7.5 4.3 4.3M7.5 12.5l-3.2 3.2M12.5 12.5l3.2 3.2",
+  ],
 } as const;
 
 export default function SettingsSectionIcon({ name }: { name: keyof typeof paths }) {

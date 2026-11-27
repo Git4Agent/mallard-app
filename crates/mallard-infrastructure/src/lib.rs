@@ -27,6 +27,7 @@ pub mod conversation_sync;
 pub mod credential_redaction;
 pub mod dropbox_auth;
 pub mod dropbox_setup;
+pub mod feedback;
 pub mod feishu_auth;
 pub mod feishu_connections;
 pub mod jsonl_tail_io;

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Settings › Resources and Feedback · mock</title>
+    <style>
+      :root { --page: #f6eedb; --ink: #2b2118; --muted: #6f604c; --rule: #dccdab; --card: #fffaf0; --accent: #8a5a00; color-scheme: light; }
+      :root[data-theme="dark"] { --page: #1d1914; --ink: #f1e7d4; --muted: #b5a68e; --rule: #3d342a; --card: #26211b; --accent: #e3b45c; color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 20px 24px 60px; background: var(--page); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, "PingFang SC", sans-serif; }
+      header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 18px; margin-bottom: 8px; }
+      h1 { margin: 0; font-size: 18px; }
+      .toggles { display: flex; gap: 6px; align-items: baseline; }
+      .toggles b { color: var(--muted); font-weight: 500; margin-right: 2px; }
+      .toggles button { font: inherit; padding: 2px 10px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--card); color: var(--ink); cursor: pointer; }
+      .toggles button[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+      .rule { color: var(--muted); margin: 0 0 2px; max-width: 110ch; }
+      .rule a { color: inherit; }
+      .frames { display: flex; flex-wrap: wrap; gap: 22px; margin-top: 16px; align-items: flex-start; }
+      figure { margin: 0; }
+      figcaption { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; color: var(--muted); }
+      figcaption b { color: var(--ink); font-size: 14px; }
+      figcaption .pick { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--page); }
+      figcaption a { margin-left: auto; color: inherit; }
+      .crop { position: relative; overflow: hidden; width: 720px; height: 470px; border-radius: 14px; box-shadow: 0 0 0 1px var(--rule), 0 10px 30px rgba(0,0,0,.12); background: var(--card); }
+      .crop.small { width: 720px; height: 300px; }
+      .crop iframe { position: absolute; top: 0; left: 0; border: 0; width: 1200px; height: 784px; transform: scale(0.6); transform-origin: 0 0; }
+      .crop.small iframe { height: 500px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Settings › Resources and Feedback · mock</h1>
+      <div class="toggles" data-param="theme"><b>Theme</b><button value="light">Light</button><button value="dark">Dark</button></div>
+      <div class="toggles" data-param="lang"><b>Language</b><button value="en">English</button><button value="zh">中文</button></div>
+      <div class="toggles" data-param="heading"><b>Name</b><button value="resources">Resources</button><button value="help">Help</button></div>
+      <div class="toggles" data-param="update"><b>Updater</b><button value="newest">Newest</button><button value="ready">Update ready</button></div>
+      <div class="toggles" data-param="layer"><b>Layer</b><button value="1">1 · send</button><button value="2">2 · replies</button></div>
+      <div class="toggles" data-param="send"><b>Send answers</b><button value="ok">Sent</button><button value="offline">Offline</button><button value="limit">Limit</button><button value="expired">Sign-in expired</button><button value="badimage">Bad image</button></div>
+    </header>
+    <p class="rule">The real app on mock IPC (README demo data), opened on Settings. Only the last group and the Feedback page are new, and they are mock code. The App version row is hidden from Privacy because it moves into the new group as About Mallard.</p>
+    <p class="rule">Click inside a frame: <b>Write feedback</b> opens the Feedback page (Layer 2 adds Your feedback, threads, and unread marks); <b>Send</b> shows what Rust would send on and answers as “Send answers” says; paste a screenshot into the message. <b>Open docs</b> and <b>View releases</b> name the page they would open. Designs: <code>docs/DESIGN_SETTINGS_RESOURCES.md</code>, <code>docs/DESIGN_IN_APP_FEEDBACK.md</code>.</p>
+    <p class="rule">The admin inbox is the website's harness (<code>mallardInternal/…/web/feedback-admin-harness.html</code>) and needs its dev server on :5173 (“managed-cloud-web”).</p>
+    <main class="frames" id="frames"></main>
+    <script type="module">
+      const state = { theme: "light", lang: "en", heading: "resources", update: "newest", send: "ok", layer: "1" };
+      const frames = [
+        { variant: "a", scroll: "resources", title: "A · Settings rows", pick: "recommended", size: "" },
+        { variant: "b", scroll: "resources", title: "B · Raft-style link list", pick: "", size: "" },
+        { variant: "a", view: "feedback", draft: "bug", title: "Settings › Feedback", pick: "", size: "" },
+        { variant: "a", view: "feedback", ticket: "fbt_q7k2m9", replies: true, title: "Layer 2 · a ticket’s thread", pick: "", size: "" },
+        { admin: true, title: "Website · feedback inbox (super admins)", pick: "", size: "" },
+        { variant: "a", scroll: "privacy", title: "Privacy after the move", pick: "", size: "small" },
+      ];
+      const url = (frame) => frame.admin
+        ? `http://localhost:5173/feedback-admin-harness.html?theme=${state.theme}`
+        : `./live.html?${new URLSearchParams({
+          ...state,
+          ...(frame.replies ? { layer: "2" } : {}),
+          variant: frame.variant,
+          ...(frame.view ? { view: frame.view, ...(frame.ticket ? { ticket: frame.ticket } : { draft: frame.draft }) } : { scroll: frame.scroll }),
+        })}`;
+      function render() {
+        document.documentElement.dataset.theme = state.theme;
+        for (const group of document.querySelectorAll(".toggles")) {
+          for (const button of group.querySelectorAll("button")) {
+            button.setAttribute("aria-pressed", String(state[group.dataset.param] === button.value));
+          }
+        }
+        document.getElementById("frames").innerHTML = frames.map((frame) => `
+          <figure>
+            <figcaption><b>${frame.title}</b>${frame.pick ? `<span class="pick">${frame.pick}</span>` : ""}<a href="${url(frame)}" target="_blank">open alone ↗</a></figcaption>
+            <div class="crop ${frame.size}"><iframe src="${url(frame)}" title="${frame.title}"></iframe></div>
+          </figure>`).join("");
+      }
+      for (const group of document.querySelectorAll(".toggles")) {
+        group.addEventListener("click", (event) => {
+          const button = event.target.closest("button");
+          if (!button) return;
+          state[group.dataset.param] = button.value;
+          render();
+        });
+      }
+      render();
+    </script>
+  </body>
+</html>

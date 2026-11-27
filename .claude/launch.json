@@ -12,6 +12,18 @@
       "autoPort": false
     },
     {
+      "name": "mallard-mockups",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "1447",
+        "--strictPort"
+      ],
+      "port": 1447,
+      "autoPort": false
+    },
+    {
       "name": "mallard-vite-attach",
       "url": "http://localhost:1420",
       "port": 1420

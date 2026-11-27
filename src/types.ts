@@ -101,6 +101,43 @@ export interface AppUpdateStatus {
   ready_version: string | null;
 }
 
+/** What a feedback ticket carries about this machine, and the account Send
+ *  as offers: a Mallard Cloud storage on the service feedback goes to, or
+ *  none. The reply key never rides any DTO. */
+export interface FeedbackContext {
+  app_version: string;
+  os: "macos" | "windows" | "linux";
+  arch: "aarch64" | "x86_64";
+  account: FeedbackAccount | null;
+}
+
+export interface FeedbackAccount {
+  storage_id: string;
+  login: string;
+}
+
+/** A ticket the service accepted. `reference` is its last six characters,
+ *  in capitals, for quoting in an email. */
+export interface FeedbackSent {
+  ticket_id: string;
+  reference: string;
+  sent_at: number;
+}
+
+export type FeedbackFailureCode =
+  | "feedback_unreachable"
+  | "feedback_limit_reached"
+  | "feedback_sign_in_expired"
+  | "feedback_refused"
+  | "feedback_too_large"
+  | "feedback_account_unavailable"
+  | "feedback_failed";
+
+/** Why `send_feedback` did not send; the page words it. */
+export interface FeedbackFailure {
+  code: FeedbackFailureCode;
+}
+
 /** What lives under ~/.mallard right now; backups called out because a wipe
  * deletes the only local copies of files Pull replaced. */
 export interface LocalStateSummary {
